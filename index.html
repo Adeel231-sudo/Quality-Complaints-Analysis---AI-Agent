@@ -49,7 +49,7 @@
 <title>Adeel's Custom AI Engine · AI Agent · Market Quality Complaints (v11)</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
-<script src="https://cdn.sheetjs.com/xlsx-0.18.5/package/dist/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script>/* ===== XW: background Excel engine (Web Worker) =====
    Big workbooks are read off the main thread so the page never freezes.
@@ -60,7 +60,7 @@
    Every call falls back to the caller's own main-thread path when workers are not available (it rejects). */
 (function(){
  if(window.XW)return;
- var libUrl=(function(){var s=[].slice.call(document.scripts).map(function(x){return x.src}).filter(function(u){return /xlsx/i.test(u)});return s[0]||'https://cdn.sheetjs.com/xlsx-0.18.5/package/dist/xlsx.full.min.js'})();
+ var libUrl=(function(){var s=[].slice.call(document.scripts).map(function(x){return x.src}).filter(function(u){return /xlsx/i.test(u)});return s[0]||'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'})();
  var SRC=function(){
   /* ---------------- worker body ---------------- */
   var LIB=null;
@@ -1362,7 +1362,7 @@ body:not(.pre) #land{display:none}
    Every call falls back to the caller's own main-thread path when workers are not available (it rejects). */
 (function(){
  if(window.XW)return;
- var libUrl=(function(){var s=[].slice.call(document.scripts).map(function(x){return x.src}).filter(function(u){return /xlsx/i.test(u)});return s[0]||'https://cdn.sheetjs.com/xlsx-0.18.5/package/dist/xlsx.full.min.js'})();
+ var libUrl=(function(){var s=[].slice.call(document.scripts).map(function(x){return x.src}).filter(function(u){return /xlsx/i.test(u)});return s[0]||'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'})();
  var SRC=function(){
   /* ---------------- worker body ---------------- */
   var LIB=null;
@@ -2061,11 +2061,19 @@ function qnSheetKey(p) {
   if (k.startsWith('WASHINGMACHINE')) return 'WASHINGMACHINE';
   return null;
 }
+/* Any other product (e.g. HATCHBACK, SUV, ELECTRIC VEHICLE): a tab whose first row starts GROUP | MOTHER FAULT
+   is read as the QN standard of the product with the same name as the tab. */
+function qnAnyKey(name, ws) {
+  const k = String(name || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (!k || !ws) return null;
+  const h = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' })[0] || [];
+  return (qk(h[0]) === 'GROUP' &amp;&amp; qk(h[1]) === 'MOTHERFAULT') ? k : null;
+}
 async function loadQN(file) {
   const wb = await xlRead(file, { type: 'array' });
   const idx = {}; let rows = 0;
   wb.SheetNames.forEach(sn => {
-    const key = qnSheetKey(sn); if (!key) return;
+    const key = qnSheetKey(sn) || qnAnyKey(sn, wb.Sheets[sn]); if (!key) return;
     const data = XLSX.utils.sheet_to_json(wb.Sheets[sn], { header: 1, defval: '' });
     const full = new Map(), byF = new Map(), byGM = new Map();
     for (let i = 1; i &lt; data.length; i++) {
@@ -2090,7 +2098,7 @@ async function loadQN(file) {
 }
 /* standard check: raw Group/Mother/Child combo found in the QN sheet -> ok; else use the Faults value to find the standard row -> fix */
 function qnLookup(prod, G, M, A, B, C, fault, tech) {
-  const sk = qnSheetKey(prod), sh = sk &amp;&amp; qnIdx[sk];
+  const sk = qnSheetKey(prod) || String(prod || '').toUpperCase().replace(/[^A-Z0-9]/g, ''), sh = sk &amp;&amp; qnIdx[sk];
   if (!sh) return { st: 'nosheet' };
   const e = sh.full.get([G, M, A, B, C].map(qk).join('|'));
   if (e) return { st: 'ok', e };
@@ -3198,6 +3206,7 @@ async function sniff(f){
   if(wb.SheetNames.some(function(n){return typeof qnSheetKey==='function'&amp;&amp;qnSheetKey(n)}))return'qn';
   wb.SheetNames.slice(0,3).forEach(function(n){head+=' '+n+' '+XLSX.utils.sheet_to_csv(wb.Sheets[n]).slice(0,3000)});
   head=head.toLowerCase();
+  if(/mother[\s_]*fault/.test(head)&amp;&amp;/child[\s_]*fault/.test(head)&amp;&amp;!/tech_comm|job_no|serial/.test(head))return'qn';
   if(/series[\s_]*code|model[\s_]*code|company[\s_]*code|month[\s_]*code/.test(head))return'qr';
   var comp=/complaint|tech_comm|job_no/.test(head);
   if(/serial[\s_]*no/.test(head)&amp;&amp;/return/.test(head)&amp;&amp;!comp)return'sr';
